@@ -86,6 +86,9 @@ input[type=text],input[type=number],input[type=search]{width:100%;font:inherit;c
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .hidden{display:none!important}
+.dayrow{cursor:pointer}
+.daydetail{background:var(--surface2);border-radius:10px;padding:4px 10px;margin:0 0 8px}
+.daydetail .li{grid-template-columns:62px 1fr auto;padding:7px 0}
 .tides{display:flex;flex-wrap:wrap;gap:4px 14px}
 .mm{display:flex;gap:2px;align-items:flex-end;height:34px;margin-top:6px}
 .mm div{flex:1;background:var(--accent);border-radius:2px 2px 0 0;min-height:1px;opacity:.85}
@@ -471,17 +474,52 @@ function render15(){
     const s = d.all, n = s.st.reduce((a, b) => a + b, 0), top = s.st.indexOf(Math.max(...s.st));
     const cls = ['good', 'mid', 'bad'][top], confCls = d.conf === 'Alta' ? 'good' : d.conf === 'Media' ? 'mid' : 'bad';
     const rp = s.p1 == null ? '–' : Math.round(s.p1 * 100) + '%';
-    return `<div class="li"><div class="t">${dayLbl(ms(d.d + 'T12:00'))}<small><span class="${confCls}">${d.conf}</span></small></div>
+    return `<div class="li dayrow" data-d="${d.d}" role="button" tabindex="0" aria-expanded="false"><div class="t">${dayLbl(ms(d.d + 'T12:00'))} <span class="muted small chev">▾</span><small><span class="${confCls}">${d.conf}</span></small></div>
       <div class="small num"><b>${r0(s.tn50)}° / ${r0(s.tx50)}°</b> <span class="muted">(máx ${r0(s.tx10)}–${r0(s.tx90)})</span><br>
-        💧 ${rp} de +1 mm · ${r1(s.r50)} típico, ${r1(s.r90)} alto
+        💧 ${rp} de que llueva +1 mm · ${r1(s.r50)} mm esperable, hasta ${r1(s.r90)} en el caso lluvioso
         ${coastal ? `<div class="bar" style="margin-top:5px" title="${stNames.join('/')}"><div style="width:${100 * s.st[0] / n}%;background:var(--good)"></div><div style="width:${100 * s.st[1] / n}%;background:var(--mid)"></div><div style="width:${100 * s.st[2] / n}%;background:var(--bad)"></div></div><span class="${cls}">${stNames[top]} ${Math.round(100 * s.st[top] / n)}%</span>` : ''}</div>
-      <div class="num small" style="text-align:right">${arrowSvg(s.dir)} <b>${r0(s.w50)}</b><br><span class="muted">${r0(s.w10)}–${r0(s.w90)} · ${dirTxt(s.dir)}</span></div></div>`;
+      <div class="num small" style="text-align:right">${arrowSvg(s.dir)} <b>${r0(s.w50)}</b><br><span class="muted">${r0(s.w10)}–${r0(s.w90)} · ${dirTxt(s.dir)}</span></div></div><div class="daydetail hidden" id="dd-${d.d}"></div>`;
   }).join('');
   el.innerHTML = `<div class="card"><h2>Viento de día (7–20 h) · ensambles</h2>
     <div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Viento por día, ECMWF y GFS">${g}</svg></div>
     <div class="legend"><span><i style="background:var(--m1)"></i>ECMWF (51 escenarios)</span><span><i style="background:var(--m2)"></i>GFS (31 escenarios)</span><span>línea = mediana · banda = 10–90 %</span></div></div>
     <div class="card"><h2>Día por día</h2><div class="list">${rows}</div>
-    <p class="small muted" style="margin:8px 0 0">La confianza baja cuando los escenarios se abren mucho o cuando ECMWF y GFS no coinciden. ${coastal && face != null ? 'El estado del mar se estima con el viento y la orientación de la playa (' + face + '°); no incluye mar de fondo: miralo en Costa.' : ''}</p></div>`;
+    <p class="small muted" style="margin:8px 0 0">Tocá un día para verlo en franjas de 3 horas. La lluvia sale de 82 escenarios (51 de ECMWF y 31 de GFS): «esperable» es el escenario del medio y «caso lluvioso», el que supera solo 1 de cada 10. La confianza baja cuando los escenarios se abren mucho o cuando ECMWF y GFS no coinciden. ${coastal && face != null ? 'El estado del mar se estima con el viento y la orientación de la playa (' + face + '°); no incluye mar de fondo: miralo en Costa.' : ''}</p></div>`;
+  el.querySelectorAll('.dayrow').forEach(r => {
+    const toggle = () => {
+      const box = $('#dd-' + r.dataset.d), open = box.classList.contains('hidden');
+      box.classList.toggle('hidden', !open); r.setAttribute('aria-expanded', open);
+      r.querySelector('.chev').textContent = open ? '▴' : '▾';
+      if(open && !box.dataset.done){ box.innerHTML = dayDetail(r.dataset.d); box.dataset.done = 1; }
+    };
+    r.onclick = toggle; r.onkeydown = e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); toggle(); } };
+  });
+}
+
+function dayDetail(day){
+  const srcs = [data.raw.ec, data.raw.gfs].filter(j => j && j.hourly);
+  if(!srcs.length) return '<p class="small muted">Para ver las horas hace falta conexión (los escenarios no se guardan sin señal).</p>';
+  const rows = [];
+  for(let h0 = 0; h0 < 24; h0 += 3){
+    const rain = [], wind = [], dirs = [], temp = [];
+    srcs.forEach(j => {
+      const H = j.hourly, idx = H.time.map((t, i) => [t, i]).filter(([t]) => t.slice(0, 10) === day && +t.slice(11, 13) >= h0 && +t.slice(11, 13) < h0 + 3).map(x => x[1]);
+      if(!idx.length) return;
+      const pr = memberKeys(H, 'precipitation'), ws = memberKeys(H, 'wind_speed_10m'), wd = memberKeys(H, 'wind_direction_10m'), tp = memberKeys(H, 'temperature_2m');
+      pr.forEach(k => { const v = idx.map(i => H[k][i]); if(v.every(x => x != null)) rain.push(v.reduce((a, b) => a + b, 0)); });
+      ws.forEach((k, mi) => { const v = idx.map(i => H[k][i]), d = idx.map(i => wd[mi] ? H[wd[mi]][i] : null); if(v.every(x => x != null)){ wind.push(mean(v)); if(d.every(x => x != null)) dirs.push(vecDir(d, v)); } });
+      tp.forEach(k => { const v = idx.map(i => H[k][i]).filter(x => x != null); if(v.length) temp.push(mean(v)); });
+    });
+    if(!rain.length) continue;
+    rain.sort((a, b) => a - b); wind.sort((a, b) => a - b); temp.sort((a, b) => a - b);
+    const p = rain.filter(v => v >= .5).length / rain.length, hi = q(rain, .9);
+    const cls = p >= .6 ? 'bad' : p >= .3 ? 'mid' : 'good';
+    rows.push(`<div class="li"><div class="t num">${String(h0).padStart(2, '0')}–${String(h0 + 3).padStart(2, '0')} h</div>
+      <div class="small"><span class="${cls}"><b>💧 ${Math.round(p * 100)}%</b></span>${p >= .1 ? ` · hasta ${r1(hi)} mm` : ''}
+        <div class="bar" style="margin-top:4px;max-width:160px"><div style="width:${p * 100}%;background:var(--accent)"></div></div></div>
+      <div class="num small" style="text-align:right">${r0(q(temp, .5))}°<br>${arrowSvg(dirs.length ? vecDir(dirs) : null)} ${r0(q(wind, .5))} <span class="muted">${dirTxt(dirs.length ? vecDir(dirs) : null)}</span></div></div>`);
+  }
+  return rows.length ? `<div class="list">${rows.join('')}</div><p class="small muted" style="margin:4px 0 6px">% = escenarios con al menos 0,5 mm en esas 3 horas.</p>` : '<p class="small muted">Sin datos por hora para este día.</p>';
 }
 
 function renderCosta(){
