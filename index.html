@@ -93,6 +93,7 @@ input[type=text],input[type=number],input[type=search]{width:100%;font:inherit;c
 <body>
 <header class="top">
   <button class="placebtn" id="placeBtn" aria-label="Elegir lugar"><b id="placeName">Trypo Clima</b><small id="placeSub">Cargando…</small></button>
+  <button class="iconbtn" id="searchBtn" aria-label="Buscar un lugar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
   <button class="iconbtn" id="refreshBtn" aria-label="Actualizar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
 </header>
 
@@ -131,7 +132,7 @@ input[type=text],input[type=number],input[type=search]{width:100%;font:inherit;c
     <div class="pl"><button class="sel" id="useGps">📍 <b>Mi ubicación (GPS)</b></button></div>
     <div id="savedList"></div>
     <div style="margin-top:14px">
-      <input type="search" id="search" placeholder="Buscar un lugar (ej: Necochea, Laguna de Gómez)" autocomplete="off">
+      <input type="search" id="search" placeholder="Buscar: La Plata, Junín, Miramar…" autocomplete="off">
       <div id="results"></div>
     </div>
     <div class="row" style="margin-top:14px;justify-content:space-between">
@@ -678,6 +679,7 @@ function renderSaved(){
   $('#savedList').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const p = places.find(x => x.id === b.dataset.del); if(b.dataset.confirm){ places = places.filter(x => x.id !== p.id); savePlaces(); renderSaved(); } else { b.dataset.confirm = '1'; b.textContent = 'Borrar'; } });
 }
 $('#placeBtn').onclick = openSheet; $('#closeSheet').onclick = closeSheet;
+$('#searchBtn').onclick = () => { openSheet(); setTimeout(() => $('#search').focus(), 50); };
 $('#sheet').onclick = e => { if(e.target.id === 'sheet') closeSheet(); };
 $('#refreshBtn').onclick = () => { if(current){ data = {}; load(current); } };
 $('#useGps').onclick = async () => { closeSheet(); setStatus('Buscando tu ubicación…'); try { data = {}; await load(await gpsPlace()); } catch(e){ setStatus(gpsError(e), true); } };
@@ -689,8 +691,8 @@ $('#saveCurrent').onclick = () => {
 let st;
 $('#search').oninput = () => { clearTimeout(st); const v = $('#search').value.trim(); if(v.length < 3){ $('#results').innerHTML = ''; return; } st = setTimeout(async () => {
   try {
-    const j = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(v)}&count=8&language=es`);
-    const rs = j.results || [];
+    const j = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(v)}&count=15&language=es`);
+    const rs = (j.results || []).sort((a, b) => (b.country_code === 'AR') - (a.country_code === 'AR')).slice(0, 8);
     $('#results').innerHTML = rs.length ? rs.map((r, i) => `<div class="pl"><button class="sel" data-i="${i}"><b>${esc(r.name)}</b> <span class="small muted">${esc([r.admin1, r.country].filter(Boolean).join(', '))}</span></button></div>`).join('') : '<p class="muted small">No encontré ese lugar.</p>';
     $('#results').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const r = rs[+b.dataset.i]; closeSheet(); data = {}; load({ id: 'tmp', name: r.name, region: [r.admin1, r.country].filter(Boolean).join(', '), lat: r.latitude, lon: r.longitude, tideOffset: 0 }); });
   } catch(e){ $('#results').innerHTML = '<p class="muted small">No pude buscar. Revisá la conexión.</p>'; }
