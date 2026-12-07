@@ -34,11 +34,6 @@ header.top{position:sticky;top:0;z-index:20;background:var(--head);color:var(--h
 .placebtn{flex:1;min-width:0;background:transparent;border:0;text-align:left;padding:0;cursor:pointer}
 .placebtn b{display:block;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .placebtn small{opacity:.75;font-size:12px}
-.iconbtn.fav{font-size:22px;line-height:1}
-.iconbtn.fav.on{color:#FFD15C}
-.pl .star{background:none;border:0;font-size:22px;padding:0 10px;cursor:pointer;color:var(--muted)}
-.pl .star.on{color:#E8A900}
-.sheet h4{margin:14px 0 4px;font-size:13px;color:var(--muted);font-weight:600}
 .iconbtn{background:rgba(255,255,255,.1);border:0;border-radius:10px;width:40px;height:40px;display:grid;place-items:center;cursor:pointer;color:var(--head-ink)}
 main{max-width:760px;margin:0 auto;padding:14px max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left))}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
@@ -110,7 +105,6 @@ input[type=text],input[type=number],input[type=search]{width:100%;font:inherit;c
 <body>
 <header class="top">
   <button class="placebtn" id="placeBtn" aria-label="Elegir lugar"><b id="placeName">Trypo Clima</b><small id="placeSub">Cargando…</small></button>
-  <button class="iconbtn fav" id="favBtn" aria-label="Agregar a favoritos">☆</button>
   <button class="iconbtn" id="searchBtn" aria-label="Buscar un lugar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
   <button class="iconbtn" id="refreshBtn" aria-label="Actualizar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
 </header>
@@ -148,14 +142,13 @@ input[type=text],input[type=number],input[type=search]{width:100%;font:inherit;c
   <div class="panel">
     <h3>Lugares</h3>
     <div class="pl"><button class="sel" id="useGps">📍 <b>Mi ubicación (GPS)</b></button></div>
-    <h4>★ Favoritos</h4>
     <div id="savedList"></div>
     <div style="margin-top:14px">
       <input type="search" id="search" placeholder="Buscar: La Plata, Junín, Miramar…" autocomplete="off">
       <div id="results"></div>
     </div>
     <div class="row" style="margin-top:14px;justify-content:space-between">
-      <span class="small muted">Tocá ☆ para sumar un lugar a favoritos.</span>
+      <button class="btn ghost" id="saveCurrent">Guardar lugar actual</button>
       <button class="btn" id="closeSheet">Cerrar</button>
     </div>
   </div>
@@ -731,9 +724,8 @@ function renderAll(){
   if(activeTab === 'radar') initRadar();
 }
 
-function placeTag(p){ return p.gps ? '📍 Tu ubicación' + (p.acc ? ' ±' + (p.acc >= 1000 ? (p.acc / 1000).toFixed(1).replace('.', ',') + ' km' : p.acc + ' m') : '') : favOf(p) ? '★ Favorito' : '🔎 Búsqueda'; }
-let subExtra = '';
-function setSub(extra){ if(extra !== undefined) subExtra = extra; updateFav(); $('#placeSub').textContent = [placeTag(current), shortRegion(current.region), subExtra].filter(Boolean).join(' · '); }
+function placeTag(p){ return p.gps ? '📍 Tu ubicación' + (p.acc ? ' ±' + (p.acc >= 1000 ? (p.acc / 1000).toFixed(1).replace('.', ',') + ' km' : p.acc + ' m') : '') : p.id === 'tmp' ? '🔎 Búsqueda' : '★ Guardado'; }
+function setSub(extra){ $('#placeSub').textContent = [placeTag(current), shortRegion(current.region), extra].filter(Boolean).join(' · '); }
 async function rebuild(){
   const p = current;
   data.marine = procMarine(data.raw.marine, p.tideOffset);
@@ -773,47 +765,29 @@ async function load(p, remember = true){
 /* ======================= hoja de lugares ======================= */
 function openSheet(){ renderSaved(); $('#sheet').classList.remove('hidden'); $('#search').value = ''; $('#results').innerHTML = ''; }
 function closeSheet(){ $('#sheet').classList.add('hidden'); }
-const samePlace = (a, b) => Math.abs(a.lat - b.lat) < .005 && Math.abs(a.lon - b.lon) < .005;
-const favOf = p => p && places.find(x => x.id === p.id || samePlace(x, p));
-function updateFav(){
-  const f = !!favOf(current) && !current.gps, b = $('#favBtn');
-  b.textContent = f ? '★' : '☆'; b.classList.toggle('on', f);
-  b.setAttribute('aria-label', f ? 'Quitar de favoritos' : 'Agregar a favoritos');
-  b.style.visibility = current ? '' : 'hidden';
-}
-function addFav(p){
-  const ex = favOf(p); if(ex) return ex;
-  const n = { ...p, id: 'p' + Date.now(), gps: false }; delete n.acc;
-  places.push(n); savePlaces(); return n;
-}
 function pick(p){ closeSheet(); data = {}; showTab('ahora'); load(p); }
 function renderSaved(){
   $('#savedList').innerHTML = places.map(p => `<div class="pl"><button class="sel" data-id="${p.id}"><b>${esc(p.name)}</b> <span class="small muted">${esc(shortRegion(p.region))}</span></button><button class="x" data-del="${p.id}" aria-label="Borrar ${esc(p.name)}">✕</button></div>`).join('');
-  if(!places.length) $('#savedList').innerHTML = '<p class="small muted">Todavía no hay favoritos.</p>';
   $('#savedList').querySelectorAll('[data-id]').forEach(b => b.onclick = () => pick(places.find(p => p.id === b.dataset.id)));
-  $('#savedList').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const p = places.find(x => x.id === b.dataset.del); if(b.dataset.confirm){ places = places.filter(x => x.id !== p.id); savePlaces(); if(current && current.id === p.id) current = { ...current, id: 'tmp' }; renderSaved(); updateFav(); setSub(); } else { b.dataset.confirm = '1'; b.textContent = 'Borrar'; } });
+  $('#savedList').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { const p = places.find(x => x.id === b.dataset.del); if(b.dataset.confirm){ places = places.filter(x => x.id !== p.id); savePlaces(); renderSaved(); } else { b.dataset.confirm = '1'; b.textContent = 'Borrar'; } });
 }
 $('#placeBtn').onclick = openSheet; $('#closeSheet').onclick = closeSheet;
 $('#searchBtn').onclick = () => { openSheet(); setTimeout(() => $('#search').focus(), 50); };
 $('#sheet').onclick = e => { if(e.target.id === 'sheet') closeSheet(); };
 $('#refreshBtn').onclick = () => { if(current){ data = {}; load(current); } };
 $('#useGps').onclick = async () => { closeSheet(); showTab('ahora'); setStatus('Buscando tu ubicación…'); try { data = {}; await load(await gpsPlace()); } catch(e){ setStatus(gpsError(e), true); } };
-$('#favBtn').onclick = () => {
+$('#saveCurrent').onclick = () => {
   if(!current) return;
-  const f = favOf(current);
-  if(f && !current.gps){ places = places.filter(x => x !== f); savePlaces(); current = { ...current, id: 'tmp' }; store.set('tc.current', 'tmp'); }
-  else { const n = addFav(current); if(!current.gps){ current = n; store.set('tc.current', n.id); } }
-  updateFav(); setSub();
+  if(places.some(p => Math.abs(p.lat - current.lat) < .005 && Math.abs(p.lon - current.lon) < .005)){ $('#saveCurrent').textContent = 'Ya está guardado'; return; }
+  const p = { ...current, id: 'p' + Date.now(), gps: false }; places.push(p); savePlaces(); current = p; store.set('tc.current', p.id); renderSaved(); $('#saveCurrent').textContent = 'Guardado';
 };
 let st;
 $('#search').oninput = () => { clearTimeout(st); const v = $('#search').value.trim(); if(v.length < 3){ $('#results').innerHTML = ''; return; } st = setTimeout(async () => {
   try {
     const j = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(v)}&count=15&language=es`);
     const rs = (j.results || []).sort((a, b) => (b.country_code === 'AR') - (a.country_code === 'AR')).slice(0, 8);
-    $('#results').innerHTML = rs.length ? rs.map((r, i) => { const on = !!favOf({ lat: r.latitude, lon: r.longitude }); return `<div class="pl"><button class="sel" data-i="${i}"><b>${esc(r.name)}</b> <span class="small muted">${esc([r.admin1, r.country].filter(Boolean).join(', '))}</span></button><button class="star${on ? ' on' : ''}" data-s="${i}" aria-label="${on ? 'Ya está en favoritos' : 'Agregar a favoritos'}">${on ? '★' : '☆'}</button></div>`; }).join('') : '<p class="muted small">No encontré ese lugar.</p>';
-    const asPlace = r => ({ id: 'tmp', name: r.name, region: [r.admin1, r.country].filter(Boolean).join(', '), lat: r.latitude, lon: r.longitude, tideOffset: 0 });
-    $('#results').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const r = rs[+b.dataset.i]; pick(favOf(asPlace(r)) || asPlace(r)); });
-    $('#results').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { if(b.classList.contains('on')) return; addFav(asPlace(rs[+b.dataset.s])); b.textContent = '★'; b.classList.add('on'); renderSaved(); updateFav(); });
+    $('#results').innerHTML = rs.length ? rs.map((r, i) => `<div class="pl"><button class="sel" data-i="${i}"><b>${esc(r.name)}</b> <span class="small muted">${esc([r.admin1, r.country].filter(Boolean).join(', '))}</span></button></div>`).join('') : '<p class="muted small">No encontré ese lugar.</p>';
+    $('#results').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const r = rs[+b.dataset.i]; pick({ id: 'tmp', name: r.name, region: [r.admin1, r.country].filter(Boolean).join(', '), lat: r.latitude, lon: r.longitude, tideOffset: 0 }); });
   } catch(e){ $('#results').innerHTML = '<p class="muted small">No pude buscar. Revisá la conexión.</p>'; }
 }, 350); };
 
@@ -826,12 +800,11 @@ $('#search').oninput = () => { clearTimeout(st); const v = $('#search').value.tr
   }
   const t = store.get('tc.tab', 'ahora'); showTab(t === 'radar' ? 'ahora' : t);
   if(!store.get('tc.v2', false)){ store.set('tc.current', 'gps'); store.set('tc.v2', true); }
-  const cur0 = store.get('tc.current', 'gps');
-  const cur = places.some(p => p.id === cur0) ? cur0 : 'gps';   // una búsqueda suelta no se recuerda: al reabrir, tu ubicación
+  const cur = store.get('tc.current', 'gps');
   if(cur === 'gps'){
     setStatus('Buscando tu ubicación…');
     try { await load(await gpsPlace()); return; }
-    catch(e){ setStatus(gpsError(e) + ' Mientras tanto muestro un lugar guardado.', true); load(places.find(p => p.id === 'nunez') || places[0] || DEFAULT_PLACES[0], false); return; }
+    catch(e){ setStatus(gpsError(e) + ' Mientras tanto muestro un lugar guardado.', true); load(places.find(p => p.id === 'nunez') || places[0], false); return; }
   }
   load(places.find(p => p.id === cur) || places[0]);
 })();
