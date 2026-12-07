@@ -189,9 +189,9 @@ function setStatus(msg, err){ const s = $('#status'); s.textContent = msg || '';
 async function gpsPlace(){
   const pos = await new Promise((res, rej) => {
     if(!navigator.geolocation) return rej(new Error('Este navegador no tiene GPS'));
-    navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60000 });
+    navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
   });
-  const lat = +pos.coords.latitude.toFixed(4), lon = +pos.coords.longitude.toFixed(4);
+  const lat = +pos.coords.latitude.toFixed(4), lon = +pos.coords.longitude.toFixed(4), acc = Math.round(pos.coords.accuracy || 0);
   let name = 'Mi ubicación', region = '';
   try {
     const g = await getJSON(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=es`, 8000);
@@ -203,7 +203,7 @@ async function gpsPlace(){
     region = /^Buenos Aires$/i.test(city) ? 'CABA' : city ? 'Partido de ' + city : shortRegion(g.principalSubdivision || '');
   } catch(e){}
   const prev = store.get('tc.gps', {});
-  return { id: 'gps', gps: true, name, region, lat, lon, tideOffset: prev.tideOffset || 0 };
+  return { id: 'gps', gps: true, name, region, lat, lon, acc, tideOffset: prev.tideOffset || 0 };
 }
 
 function persistPlace(p){
@@ -631,7 +631,7 @@ function renderAll(){
   if(activeTab === 'radar') initRadar();
 }
 
-function placeTag(p){ return p.gps ? '📍 Tu ubicación' : p.id === 'tmp' ? '🔎 Búsqueda' : '★ Guardado'; }
+function placeTag(p){ return p.gps ? '📍 Tu ubicación' + (p.acc ? ' ±' + (p.acc >= 1000 ? (p.acc / 1000).toFixed(1).replace('.', ',') + ' km' : p.acc + ' m') : '') : p.id === 'tmp' ? '🔎 Búsqueda' : '★ Guardado'; }
 function setSub(extra){ $('#placeSub').textContent = [placeTag(current), shortRegion(current.region), extra].filter(Boolean).join(' · '); }
 async function rebuild(){
   const p = current;
@@ -652,6 +652,7 @@ async function load(p){
     data.blocks = procMulti(raw.multi, data.nowMs);
     await rebuild();
     setSub('act. ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }));
+    if(p.gps && p.acc > 1500) setStatus('El teléfono dio una ubicación aproximada (±' + (p.acc / 1000).toFixed(1).replace('.', ',') + ' km). Activá la ubicación precisa en los permisos de Chrome para que marque bien el barrio.');
     if(errs.length) setStatus('Algunos datos no llegaron (' + errs.join(', ') + '). Lo demás está al día.');
     const slim = { raw: { best: raw.best, multi: raw.multi, marine: raw.marine }, marine: data.marine, blocks: data.blocks, ens: data.ens };
     store.set('tc.cache.' + (p.gps ? 'gps' : p.id), slim);
