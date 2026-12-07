@@ -394,7 +394,7 @@ function wxRow(o){
     <div class="t num">${o.t1}<small>${o.t2 || ''}</small></div>
     <div class="wxb">
       <div class="l1"><span class="ico">${o.ico || ''}</span> <b class="num">${o.temp}</b> <span>${o.sky || '–'}</span>${wt ? ` · <span class="${wt.cls}">${wt.txt}</span>` : ''}</div>
-      <div class="small">💧 <b class="${rcls}">${pc == null ? '–' : pc + '%'}</b> de que llueva · <b class="num">${o.mm == null ? '–' : r1(o.mm)}</b> mm esperable, hasta <span class="num">${hi == null ? '–' : r1(hi)}</span> en el caso lluvioso</div>
+      <div class="small">💧 <b class="${rcls}">${pc == null ? '–' : pc + '%'}</b> de que llueva · <b class="num">${o.mm == null ? '–' : o.mm < .05 ? '0' : r1(o.mm)}</b> mm esperable, hasta <span class="num">${hi == null ? '–' : hi < .05 ? '0' : r1(hi)}</span> en el caso lluvioso</div>
       <div class="small">💨 ${arrowSvg(o.wd)} <b class="num">${r0(o.ws)}</b> km/h del ${dirTxt(o.wd)} · ráfagas <span class="num">${r0(o.gust)}</span></div>
       ${o.extra || ''}</div></div>`;
 }
