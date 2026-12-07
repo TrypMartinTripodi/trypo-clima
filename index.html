@@ -576,7 +576,7 @@ async function initRadar(){
   if(!map){
     map = L.map('map', { zoomControl: true, attributionControl: true }).setView([current.lat, current.lon], 7);
     const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? 'dark_all' : 'light_all'}/{z}/{x}/{y}{r}.png`, { maxZoom: 12, attribution: '© OpenStreetMap · © CARTO' }).addTo(map);
+    L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${dark ? 'World_Dark_Gray_Base' : 'World_Light_Gray_Base'}/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 12, attribution: 'Mapa © Esri' }).addTo(map);
   } else map.setView([current.lat, current.lon], map.getZoom());
   if(marker) marker.remove(); marker = L.circleMarker([current.lat, current.lon], { radius: 6, color: '#E2A22F', weight: 3, fillOpacity: .9 }).addTo(map);
   setTimeout(() => map.invalidateSize(), 50);
