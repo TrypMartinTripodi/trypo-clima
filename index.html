@@ -86,6 +86,7 @@ input[type=text],input[type=number],input[type=search]{width:100%;font:inherit;c
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .hidden{display:none!important}
+.tides{display:flex;flex-wrap:wrap;gap:4px 14px}
 .mm{display:flex;gap:2px;align-items:flex-end;height:34px;margin-top:6px}
 .mm div{flex:1;background:var(--accent);border-radius:2px 2px 0 0;min-height:1px;opacity:.85}
 </style>
@@ -221,7 +222,7 @@ async function fetchAll(p){
     multi: `https://api.open-meteo.com/v1/forecast?${L}&hourly=precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&models=${MODELS.map(m => m[0]).join(',')}&forecast_days=3`,
     ec: `https://ensemble-api.open-meteo.com/v1/ensemble?${L}&hourly=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m&models=ecmwf_ifs025&forecast_days=16`,
     gfs: `https://ensemble-api.open-meteo.com/v1/ensemble?${L}&hourly=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m&models=gfs_seamless&forecast_days=16`,
-    marine: `https://marine-api.open-meteo.com/v1/marine?${L}&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_period,swell_wave_direction&minutely_15=sea_level_height_msl&forecast_days=5`
+    marine: `https://marine-api.open-meteo.com/v1/marine?${L}&hourly=wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_period,swell_wave_direction&minutely_15=sea_level_height_msl&forecast_days=11`
   };
   const keys = Object.keys(urls);
   const res = await Promise.allSettled(keys.map(k => getJSON(urls[k])));
@@ -502,8 +503,10 @@ function renderCosta(){
     g += `<line x1="${x(nowMs)}" x2="${x(nowMs)}" y1="${T - 8}" y2="${H - Bt}" stroke="var(--sun)" stroke-width="2"/><text x="${x(nowMs) + 4}" y="${T - 10}" font-size="10" fill="var(--sun)">ahora</text>`;
     mar.tide.ext.filter(e => e.t >= t0 && e.t <= t1).forEach(e => { g += `<circle cx="${x(e.t)}" cy="${y(e.h)}" r="3" fill="var(--accent)"/><text x="${x(e.t)}" y="${e.type === 'alta' ? y(e.h) - 7 : y(e.h) + 14}" font-size="10" text-anchor="middle" fill="var(--ink)">${hhmm(e.t)}</text>`; });
     for(let t = Math.ceil(t0 / 86400e3) * 86400e3; t < t1; t += 86400e3) g += `<line x1="${x(t)}" x2="${x(t)}" y1="${T}" y2="${H - Bt}" stroke="var(--line)" stroke-dasharray="3 3"/><text x="${x(t) + 3}" y="${H - 6}" font-size="10" fill="var(--muted)">${dayLbl(t)}</text>`;
-    const table = mar.tide.ext.filter(e => e.t >= nowMs - 3 * 3600e3).slice(0, 6).map(e => `<div class="li"><div class="t num">${hhmm(e.t)}<small>${dayLbl(e.t)}</small></div><div>${e.type === 'alta' ? '▲ Pleamar' : '▼ Bajamar'}</div><div class="num small muted">${r1(e.h)} m</div></div>`).join('');
-    tideHtml = `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Curva de marea">${g}</svg></div><div class="list" style="margin-top:6px">${table}</div>`;
+    const byDay = {};
+    mar.tide.ext.filter(e => e.t >= nowMs - 3 * 3600e3).forEach(e => { const k = new Date(e.t).toISOString().slice(0, 10); (byDay[k] = byDay[k] || []).push(e); });
+    const table = Object.entries(byDay).map(([d, es]) => `<div class="li" style="grid-template-columns:62px 1fr"><div class="t">${dayLbl(ms(d + 'T12:00'))}</div><div class="num small tides">${es.map(e => `<span class="${e.type === 'alta' ? '' : 'muted'}">${e.type === 'alta' ? '▲' : '▼'} ${hhmm(e.t)}</span>`).join('')}</div></div>`).join('');
+    tideHtml = `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Curva de marea">${g}</svg></div><div class="small muted" style="margin-top:6px">▲ pleamar · ▼ bajamar · próximos ${Object.keys(byDay).length} días</div><div class="list" style="margin-top:4px">${table}</div>`;
   }
   const W8 = mar.waves.filter(w => w.t >= nowMs - 3600e3 && (new Date(w.t).getUTCHours() % 3 === 0)).slice(0, 24);
   const waves = W8.map(w => `<div class="li"><div class="t num">${hhmm(w.t)}<small>${dayLbl(w.t)}</small></div><div class="small"><b class="num">${r1(w.hs)} m</b> · ${seaTxt(w.hs)}<br><span class="muted num">Mar de fondo ${r1(w.sw)} m · ${r0(w.swp)} s</span></div><div class="small num" style="text-align:right">${arrowSvg(w.dir)} ${dirTxt(w.dir)}<br><span class="muted">${r0(w.per)} s</span></div></div>`).join('');
