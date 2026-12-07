@@ -199,8 +199,8 @@ async function gpsPlace(){
     adm.sort((a, b) => b.adminLevel - a.adminLevel);
     const barrio = adm[0] && adm[0].name;
     name = barrio || g.locality || g.city || name;
-    region = shortRegion(g.principalSubdivision || '');
-    if(g.city && g.city !== name && !/Buenos Aires/i.test(g.city)) region = g.city + (region ? ', ' + region : '');
+    const city = (g.city || '').replace(/^Partido de /i, '');
+    region = /^Buenos Aires$/i.test(city) ? 'CABA' : city ? 'Partido de ' + city : shortRegion(g.principalSubdivision || '');
   } catch(e){}
   const prev = store.get('tc.gps', {});
   return { id: 'gps', gps: true, name, region, lat, lon, tideOffset: prev.tideOffset || 0 };
