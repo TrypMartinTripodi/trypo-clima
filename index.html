@@ -81,6 +81,9 @@ input[type=text],input[type=number],input[type=search]{width:100%;font:inherit;c
 #map{height:62vh;min-height:320px;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
 .win{border-left:4px solid var(--good);padding:8px 10px;border-radius:0;background:var(--surface2);margin-top:8px}
 .win.mid{border-left-color:var(--mid)}
+.tips{margin:8px 0 0;padding-left:18px}
+.tips li{margin:4px 0}
+.pl a.x{text-decoration:none;display:grid;place-items:center}
 .strip{display:grid;grid-template-columns:repeat(24,1fr);gap:1px;margin:6px 0 2px}
 .strip div{height:16px;border-radius:2px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted)}
@@ -157,6 +160,7 @@ input[type=text],input[type=number],input[type=search]{width:100%;font:inherit;c
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/suncalc@1.9.0/suncalc.js"></script>
 <script>
 /* ======================= utilidades ======================= */
 const $ = s => document.querySelector(s);
@@ -231,7 +235,7 @@ const MODELS = [['ecmwf_ifs025','ECMWF'],['gfs_seamless','GFS'],['icon_seamless'
 async function fetchAll(p){
   const L = `latitude=${p.lat}&longitude=${p.lon}&timezone=auto`;
   const urls = {
-    best: `https://api.open-meteo.com/v1/forecast?${L}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day&hourly=temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day&minutely_15=precipitation&daily=sunrise,sunset,uv_index_max,temperature_2m_max,temperature_2m_min&forecast_days=4`,
+    best: `https://api.open-meteo.com/v1/forecast?${L}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day&hourly=temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day&minutely_15=precipitation&daily=sunrise,sunset,uv_index_max,temperature_2m_max,temperature_2m_min&forecast_days=4`,
     multi: `https://api.open-meteo.com/v1/forecast?${L}&hourly=precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&models=${MODELS.map(m => m[0]).join(',')}&forecast_days=3`,
     ec: `https://ensemble-api.open-meteo.com/v1/ensemble?${L}&hourly=temperature_2m,precipitation,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m&models=ecmwf_ifs025&forecast_days=16`,
     gfs: `https://ensemble-api.open-meteo.com/v1/ensemble?${L}&hourly=temperature_2m,precipitation,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m&models=gfs_seamless&forecast_days=16`,
@@ -646,10 +650,165 @@ function renderCosta(){
   };
 }
 
+/* ======================= pesca ======================= */
+const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const inMonths = (m, a, b) => a <= b ? m >= a && m <= b : m >= a || m <= b;   // rango de meses que puede cruzar el año
+// Qué se pesca en cada tipo de agua (Argentina). meses: [desde, hasta] de la mejor época
+const FISH = {
+  marBA: { name: 'Mar · costa bonaerense', list: [
+    ['Corvina rubia', [10, 4], 'Almeja, cangrejo, filet de pescadilla o langostino', 'Canaletas y desembocaduras con creciente; mejor con agua algo turbia.'],
+    ['Pescadilla', [10, 4], 'Filet de anchoíta o de caballa, calamar, langostino', 'Al atardecer y de noche, en la primera canaleta.'],
+    ['Burriqueta', [12, 3], 'Almeja, cangrejo', 'Junto a la corvina, en canaletas.'],
+    ['Lenguado', [11, 3], 'Filet de anchoíta o pejerrey; señuelos lentos al fondo', 'Mar planchado, agua clara, cerca de la orilla.'],
+    ['Palometa', [12, 3], 'Filet de anchoíta, cucharitas', 'Cardúmenes con mar tranquilo; ojo con los dientes.'],
+    ['Gatuzo', [10, 12], 'Filet de anchoa o caballa, calamar', 'También vuelve en otoño (mar–may). Lances largos, fondo.'],
+    ['Chucho', [12, 2], 'Calamar, filet grande', 'Pleno verano, con agua cálida. Cuidado con la púa.'],
+    ['Anchoa de banco', [3, 5], 'Cucharas y señuelos; filet de anchoíta', 'Pasa en otoño, sobre todo desde escolleras y muelles.'],
+    ['Pejerrey de mar', [5, 9], 'Tiritas de filet de pescado, camarón', 'Escolleras y muelles, con boya y línea fina.'],
+    ['Brótola', [5, 9], 'Calamar, filet', 'Invierno, de noche, cerca de piedras y muelles.'],
+  ]},
+  marSur: { name: 'Mar · Patagonia', list: [
+    ['Pejerrey', [1, 12], 'Filet de pescado, camarón, mejillón', 'Todo el año desde muelles y restingas.'],
+    ['Róbalo', [10, 4], 'Mejillón, cangrejo, filet', 'Desembocaduras y restingas con creciente.'],
+    ['Salmón de mar', [11, 3], 'Filet, cangrejo', 'Restingas y fondos de piedra en verano.'],
+    ['Gatuzo', [10, 4], 'Filet, calamar', 'Lances largos al fondo.'],
+  ]},
+  plata: { name: 'Río de la Plata', list: [
+    ['Pejerrey', [5, 10], 'Filet de sábalo o de mojarra, lombriz', 'Temporada fuerte de los muelles (Atalaya, Punta Lara, Quilmes, Costanera). Boya y línea fina.'],
+    ['Bagre amarillo y blanco', [9, 4], 'Lombriz, filet, masa', 'Todo el año, mejor con agua cálida y de noche.'],
+    ['Boga', [10, 4], 'Masa, maíz, mburucuyá', 'Fondo con plomo corredizo; requiere paciencia y anzuelo chico y fuerte.'],
+    ['Carpa', [9, 5], 'Masa, maíz', 'Fondo, cerca de la costa y desagües.'],
+    ['Dorado', [11, 4], 'Morenita, mojarra; señuelos', 'Más arriba (zona norte y Delta) con agua cálida y clara.'],
+    ['Patí', [11, 3], 'Filet de sábalo, morena', 'Fondo, en canales hondos.'],
+  ]},
+  laguna: { name: 'Laguna pampeana', list: [
+    ['Pejerrey', [3, 11], 'Filet de mojarra o dientudo, isca, lombriz', 'Picos en otoño (abr–jun) y primavera (ago–oct). Línea de boyas a la deriva con viento suave.'],
+    ['Tararira', [10, 4], 'Señuelos de superficie, ranitas, spinner; carnada viva', 'Juncales y orillas con vegetación, de día con calor. En invierno casi no come.'],
+    ['Carpa', [9, 5], 'Masa, maíz', 'Fondo, cerca de juncos y desagües.'],
+    ['Dientudo', [11, 3], 'Lombriz, tiritas de filet', 'Abunda en verano; sirve de carnada para pejerrey.'],
+    ['Bagre sapo', [11, 3], 'Lombriz, filet', 'Al atardecer y de noche, al fondo.'],
+  ]},
+  rioLlanura: { name: 'Río o canal de llanura', list: [
+    ['Pejerrey', [4, 10], 'Filet de mojarra, lombriz', 'Otoño e invierno, en correderas y remansos (Salado y canales).'],
+    ['Tararira', [10, 4], 'Señuelos, carnada viva', 'Orillas con vegetación en verano.'],
+    ['Bagre', [10, 4], 'Lombriz, filet', 'De noche, al fondo.'],
+    ['Carpa', [9, 5], 'Masa, maíz', 'Remansos y fondo.'],
+  ]},
+  litoral: { name: 'Paraná / Uruguay', list: [
+    ['Dorado', [10, 4], 'Morenita, mojarra, señuelos', 'Correderas, bocas de arroyos y bancos.'],
+    ['Surubí', [3, 6], 'Morena, anguila, cascarudo', 'Pozones y canal, de noche. Vuelve a dar en primavera.'],
+    ['Boga', [10, 4], 'Masa, mburucuyá', 'Fondo en bancos y barrancas.'],
+    ['Patí y armado', [11, 3], 'Filet de sábalo, lombriz', 'Fondo en el canal.'],
+    ['Pejerrey', [6, 9], 'Filet de mojarra', 'Invierno, en riachos y bocas.'],
+  ]},
+  embalse: { name: 'Embalse o lago serrano', list: [
+    ['Pejerrey', [4, 11], 'Filet, lombriz, isca', 'Otoño a primavera, en bahías con viento suave.'],
+    ['Carpa', [9, 5], 'Masa, maíz', 'Fondo en las colas del embalse.'],
+    ['Perca y dientudo', [10, 4], 'Lombriz, señuelos chicos', 'Costas con piedra en verano.'],
+    ['Trucha arcoíris', [5, 9], 'Señuelos, mosca', 'Solo en algunos embalses y ríos de altura (temporada según provincia).'],
+  ]},
+  patagonia: { name: 'Lagos y ríos patagónicos', list: [
+    ['Truchas (arcoíris, marrón, fontinalis)', [11, 4], 'Mosca, cucharas, señuelos', 'Temporada oficial de noviembre a abril/mayo según provincia; mucha devolución obligatoria.'],
+    ['Perca criolla', [10, 4], 'Lombriz, señuelos chicos', 'Costas con piedra.'],
+    ['Salmón encerrado', [11, 4], 'Mosca, cucharas', 'Algunos lagos andinos.'],
+  ]},
+};
+function sysFor(kind, name, lat, lon, seaHere){
+  const n = (name || '').toLowerCase();
+  if(kind === 'mar') return lat < -40.5 ? 'marSur' : 'marBA';
+  if(/paran|uruguay|iguaz|bermejo|gualeguay/.test(n)) return 'litoral';
+  if(/de la plata/.test(n)) return 'plata';
+  if((lat < -39 && lon < -66) || (lat < -41 && lon < -64)) return 'patagonia';
+  if(lat > -34.2 && lon < -63) return 'embalse';
+  if(kind === 'muelle' || kind === 'pesquero' || kind === 'playa'){ if(lat > -35.6 && lat < -34.2 && lon > -59 && lon < -56.9) return 'plata'; }
+  if(kind === 'rio') return lat > -32.5 ? 'litoral' : 'rioLlanura';
+  if(kind === 'embalse') return lon < -63 ? 'embalse' : 'laguna';
+  return 'laguna';
+}
+const KIND = { mar: ['🏖️', 'Playa / mar'], playa: ['🏖️', 'Playa de río o laguna'], muelle: ['🛶', 'Muelle / escollera'], pesquero: ['🎣', 'Pesquero / club'], laguna: ['💧', 'Laguna'], lago: ['💧', 'Lago'], embalse: ['🏞️', 'Embalse'], rio: ['〰️', 'Río / canal'] };
+function distKm(a, b, c, d){ const R = 6371, x = rad(c - a), y = rad(d - b); const h = Math.sin(x / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
+
+let spots = { key: null, list: null, busy: false, err: null };
+async function findSpots(p){
+  const key = p.lat.toFixed(2) + ',' + p.lon.toFixed(2);
+  if(spots.key === key && (spots.list || spots.busy)) return;
+  const cache = store.get('tc.spots', {});
+  if(cache[key] && Date.now() - cache[key].at < 30 * 86400e3){ spots = { key, list: cache[key].list }; return; }
+  spots = { key, list: null, busy: true };
+  const R = 40000, A = `(around:${R},${p.lat},${p.lon})`;
+  const qry = `[out:json][timeout:25];(nwr["leisure"="fishing"]${A};nwr["club"="fishing"]${A};nwr["man_made"~"^(pier|breakwater|groyne)$"]["name"]${A};nwr["natural"="water"]["water"~"^(lake|lagoon|reservoir|oxbow)$"]["name"]${A};nwr["natural"="water"]["name"~"^(Laguna|Lago|Embalse|Dique)",i]${A};way["waterway"~"^(river|canal)$"]["name"]${A};nwr["natural"="beach"]["name"]${A};);out center tags 500;`;
+  let j = null;
+  for(const ep of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']){
+    try { j = await getJSON(ep + '?data=' + encodeURIComponent(qry), 30000); break; } catch(e){}
+  }
+  if(!j){ spots = { key, list: null, err: true }; return; }
+  const seen = {}, out = [];
+  (j.elements || []).forEach(e => {
+    const t = e.tags || {}, lat = e.lat ?? (e.center && e.center.lat), lon = e.lon ?? (e.center && e.center.lon);
+    if(lat == null) return;
+    let kind;
+    if(t.natural === 'beach') kind = 'mar';
+    else if(/pier|breakwater|groyne/.test(t.man_made || '')) kind = 'muelle';
+    else if(t.leisure === 'fishing' || t.club === 'fishing') kind = 'pesquero';
+    else if(t.waterway) kind = 'rio';
+    else if(t.water === 'reservoir' || /^(embalse|dique)/i.test(t.name || '')) kind = 'embalse';
+    else if(t.water === 'lagoon' || /^laguna/i.test(t.name || '')) kind = 'laguna';
+    else kind = 'lago';
+    const name = t.name || (kind === 'pesquero' ? 'Pesquero sin nombre' : null); if(!name) return;
+    const dist = distKm(p.lat, p.lon, lat, lon), k = kind + '|' + name.toLowerCase();
+    if(seen[k] && seen[k].dist <= dist) return;
+    const s = { name, kind, lat, lon, dist };
+    if(seen[k]) Object.assign(seen[k], s); else { seen[k] = s; out.push(s); }
+  });
+  const prio = { pesquero: 0, muelle: 1, mar: 2, playa: 3, laguna: 2, embalse: 2, lago: 3, rio: 3 };
+  out.sort((a, b) => (prio[a.kind] - prio[b.kind]) * 8 + (a.dist - b.dist) / 5);
+  const list = out.slice(0, 20).sort((a, b) => a.dist - b.dist);
+  const seaHere = coastOn();
+  list.forEach(s => { if(s.kind === 'muelle' && seaHere) s.kind = 'mar'; if(s.kind === 'mar' && !seaHere) s.kind = 'playa'; s.sys = sysFor(s.kind, s.name, s.lat, s.lon, seaHere); });
+  cache[key] = { at: Date.now(), list }; const ks = Object.keys(cache); if(ks.length > 12) delete cache[ks[0]];
+  store.set('tc.spots', cache);
+  spots = { key, list };
+}
+
+/* --- sol y luna (solunar) --- */
+function moonPhase(ph){
+  const N = [[.03, '🌑', 'Luna nueva'], [.22, '🌒', 'Creciente'], [.28, '🌓', 'Cuarto creciente'], [.47, '🌔', 'Gibosa creciente'], [.53, '🌕', 'Luna llena'], [.72, '🌖', 'Gibosa menguante'], [.78, '🌗', 'Cuarto menguante'], [.97, '🌘', 'Menguante'], [1.01, '🌑', 'Luna nueva']];
+  return N.find(x => ph < x[0]);
+}
+function solunarDay(dayStr){
+  if(typeof SunCalc === 'undefined') return null;
+  const off = ((data.raw.best || data.raw.multi || {}).utc_offset_seconds ?? -10800) * 1000;
+  const t0 = ms(dayStr + 'T00:00'), step = 10 * 60000, alt = [];
+  for(let t = t0 - step; t <= t0 + 86400e3 + step; t += step) alt.push([t, SunCalc.getMoonPosition(new Date(t - off), current.lat, current.lon).altitude]);
+  const ev = { rise: null, set: null, up: null, down: null };
+  for(let i = 1; i < alt.length - 1; i++){
+    const [t, a] = alt[i], [, a0] = alt[i - 1], [, a1] = alt[i + 1];
+    if(t < t0 || t >= t0 + 86400e3) continue;
+    if(a0 < 0 && a >= 0) ev.rise = t; if(a0 >= 0 && a < 0) ev.set = t;
+    if(a > a0 && a >= a1) ev.up = t; if(a < a0 && a <= a1) ev.down = t;
+  }
+  const il = SunCalc.getMoonIllumination(new Date(t0 + 12 * 3600e3 - off));
+  const dPhase = Math.min(Math.abs(il.phase - 0), Math.abs(il.phase - .5), Math.abs(il.phase - 1));
+  const strength = dPhase < .07 ? 2 : dPhase < .15 ? 1 : 0;   // cerca de luna nueva o llena: más actividad
+  const major = [ev.up, ev.down].filter(x => x != null).map(t => [t - 3600e3, t + 3600e3]);
+  const minor = [ev.rise, ev.set].filter(x => x != null).map(t => [t - 1800e3, t + 1800e3]);
+  return { ev, major, minor, phase: moonPhase(il.phase), illum: il.fraction, strength };
+}
+const SOL = {};
+function solAt(t){
+  const d = new Date(t).toISOString().slice(0, 10);
+  if(!(d in SOL) || SOL[d].lat !== current.lat) SOL[d] = { lat: current.lat, v: solunarDay(d) };
+  const s = SOL[d].v; if(!s) return 0;
+  if(s.major.some(([a, b]) => t >= a && t <= b)) return 2;
+  if(s.minor.some(([a, b]) => t >= a && t <= b)) return 1;
+  return 0;
+}
+
 function fishingHours(){
   const b = data.raw.best; if(!b) return [];
   const h = b.hourly, mar = data.marine, coastal = coastOn() && mar.tide, face = current.face;
   const sun = b.daily.time.map((d, i) => ({ d, rise: ms(b.daily.sunrise[i]), set: ms(b.daily.sunset[i]) }));
+  const pr = h.pressure_msl || [];
   const out = [];
   for(let i = 0; i < h.time.length; i++){
     const t = ms(h.time[i]); if(t < data.nowMs - 3600e3 || t > data.nowMs + 72 * 3600e3) continue;
@@ -657,49 +816,140 @@ function fishingHours(){
     const sd = sun.find(x => x.d === h.time[i].slice(0, 10));
     const dawnDusk = sd && (Math.abs(t - sd.rise) <= 90 * 60000 || Math.abs(t - sd.set) <= 90 * 60000);
     const light = sd && t >= sd.rise - 3600e3 && t <= sd.set + 3600e3;
-    let score = 0, why = [];
+    let score = 0, why = [], tideOk = true, sea = null;
     if(coastal){
       const a = tideAt(mar.tide, t), b2 = tideAt(mar.tide, t + 30 * 60000);
-      const nextHigh = mar.tide.ext.find(e => e.t > t), prevHigh = [...mar.tide.ext].reverse().find(e => e.t <= t && e.type === 'alta');
-      if(a != null && b2 != null && b2 > a){ score += 2; why.push('creciente'); }
-      else if(prevHigh && t - prevHigh.t <= 75 * 60000){ score += 1; why.push('arranca la bajante'); }
-      const e = effWind(s, d, face);
-      if(e < 9){ score += 2; why.push('mar tranquilo'); } else if(e < 20){ score += 1; why.push('mar movido'); } else why.push('mar roto');
-      var tideOk = why.includes('creciente') || why.includes('arranca la bajante');
+      const prevHigh = [...mar.tide.ext].reverse().find(e => e.t <= t && e.type === 'alta');
+      tideOk = false;
+      if(a != null && b2 != null && b2 > a){ score += 2; why.push('creciente'); tideOk = true; }
+      else if(prevHigh && t - prevHigh.t <= 75 * 60000){ score += 1; why.push('arranca la bajante'); tideOk = true; }
+      const e = effWind(s, d, face); sea = e < 9 ? 0 : e < 20 ? 1 : 2;
+      if(sea === 0){ score += 2; why.push('mar planchado'); } else if(sea === 1){ score += 1; why.push('mar movido'); } else why.push('mar roto');
     } else {
       if(s >= 5 && s <= 20){ score += 2; why.push('viento justo'); } else if(s < 5){ score += 1; why.push('calma'); } else why.push('mucho viento');
-      score += 1;
     }
+    if(pr[i] != null && pr[i - 3] != null){
+      const dp = pr[i] - pr[i - 3];
+      if(Math.abs(dp) <= 1){ score += 1; why.push('presión estable'); }
+      else if(dp < 0 && dp >= -3){ score += 1; why.push('presión bajando lento'); }
+      else if(Math.abs(dp) > 3){ score -= 1; why.push('presión cambiando rápido'); }
+    }
+    const sl = solAt(t);
+    if(sl === 2){ score += 2; why.push('período solunar mayor'); } else if(sl === 1){ score += 1; why.push('período solunar menor'); }
     if(rain < .2){ score += 1; why.push('seco'); } else if(rain >= 1){ score -= 3; why.push('lluvia'); } else why.push('llovizna');
     if(dawnDusk){ score += 1; why.push('amanecer/atardecer'); }
     if(!light) score -= 1;
-    if(coastal && !tideOk) score = Math.min(score, 2);
-    out.push({ t, score, why, s, d, rain });
+    if(coastal && !tideOk) score = Math.min(score, 3);
+    out.push({ t, score, why, s, d, rain, sea });
   }
   return out;
 }
+
+function speciesCard(sys, title){
+  const F = FISH[sys]; if(!F) return '';
+  const m = new Date(data.nowMs).getUTCMonth() + 1;
+  const rows = F.list.map(([n, [a, b], bait, tip]) => ({ n, on: inMonths(m, a, b), a, b, bait, tip })).sort((x, y) => y.on - x.on);
+  return `<div class="card"><h2>${title || 'Qué se pesca'} · ${esc(F.name)}</h2><div class="list">${rows.map(r => `<div class="li" style="grid-template-columns:1fr auto"><div><b>${r.n}</b> <span class="small ${r.on ? 'good' : 'muted'}">${r.on ? '● en temporada' : '○ fuera de temporada'}</span><div class="small muted">Mejor de ${MES[r.a - 1]} a ${MES[r.b - 1]} · ${r.bait}</div><div class="small">${r.tip}</div></div></div>`).join('')}</div>
+    <p class="small muted" style="margin:8px 0 0">Guía general para la zona. Licencia, vedas y medidas mínimas dependen de la provincia: chequealas antes de ir.</p></div>`;
+}
+
+function readSeaCard(){
+  const mar = data.marine, now = data.nowMs, b = data.raw.best;
+  const st = seaAt(now), wv = wavesIn(now - 1800e3, now + 1800e3);
+  const top = st ? st.indexOf(Math.max(...st)) : null;
+  const k = b && b.hourly ? b.hourly.time.indexOf(new Date(now).toISOString().slice(0, 13) + ':00') : -1;
+  const ws = k >= 0 ? b.hourly.wind_speed_10m[k] : null, wd = k >= 0 ? b.hourly.wind_direction_10m[k] : null;
+  const face = current.face, rel = face != null && wd != null ? Math.cos(rad(wd - face)) : null;
+  const windTxt = rel == null ? '' : rel > .5 ? 'El viento entra del mar hacia la playa: rompe y ensucia el agua.' : rel < -.5 ? 'El viento sale de tierra: aplana el mar y aleja la espuma. Bueno para lances largos.' : 'Viento cruzado: arrastra la línea a lo largo de la playa. Usá plomo ancla.';
+  const tips = [];
+  if(top === 0) tips.push('Mar planchado: buscá la canaleta (franja de agua más oscura y sin rompiente, entre la orilla y el banco). Plomos livianos de 60–80 g y carnada chica.');
+  if(top === 1) tips.push('Mar movido: la canaleta se marca por la espuma que sale hacia afuera y el agua sin olas. Plomo pirámide o ancla de 80–100 g.');
+  if(top === 2) tips.push('Mar roto: pesca difícil. Plomo ancla de 100–120 g y aparejo corto, o esperá a que baje el viento. Mejor buscar escolleras o muelles.');
+  if(wv && wv.per >= 10) tips.push(`Hay mar de fondo largo (${r0(wv.per)} s): aunque no haya viento, las series rompen fuerte cada tanto.`);
+  tips.push('Bancos: donde la ola rompe lejos hay poca profundidad. Los peces corren por la canaleta del lado de adentro del banco, sobre todo con creciente.');
+  tips.push('Corriente de retorno: agua que sale hacia el mar entre dos rompientes. Es buen lugar para tirar, pero nunca te metas en ella.');
+  return `<div class="card"><h2>Leer el mar ahora</h2>
+    ${st ? seaLine(st, wv) : ''}${windTxt ? `<p class="small" style="margin:6px 0 0">${arrowSvg(wd)} ${r0(ws)} km/h del ${dirTxt(wd)}. ${windTxt}</p>` : ''}
+    <ul class="small tips">${tips.map(t => `<li>${t}</li>`).join('')}</ul></div>`;
+}
+
+function seaDaysCard(){
+  const D = (data.ens || []).filter(x => x.d >= new Date(data.nowMs).toISOString().slice(0, 10)).slice(0, 10), mar = data.marine;
+  if(!D.length) return '';
+  const rows = D.map(d => {
+    const d0 = ms(d.d + 'T00:00'), hi = mar.tide ? mar.tide.ext.filter(e => e.type === 'alta' && e.t >= d0 && e.t < d0 + 86400e3).map(e => hhmm(e.t)) : [];
+    return `<div class="li" style="grid-template-columns:62px 1fr"><div class="t">${dayLbl(ms(d.d + 'T12:00'))}</div><div>${seaLine(d.all.st, wavesIn(d0 + 7 * 3600e3, d0 + 21 * 3600e3)) || '–'}<div class="small muted">${hi.length ? '▲ pleamar ' + hi.join(' y ') : ''}${hi.length ? ' · ' : ''}💨 ${r0(d.all.w50)} km/h del ${dirTxt(d.all.dir)}</div></div></div>`;
+  }).join('');
+  return `<div class="card"><h2>Estado del mar por día</h2><div class="list">${rows}</div><p class="small muted" style="margin:8px 0 0">De día (7–20 h), según 82 escenarios y la orientación de la playa (${current.face ?? '–'}°). Las olas son el máximo del día.</p></div>`;
+}
+
+function solunarCard(){
+  if(typeof SunCalc === 'undefined') return '';
+  const t0 = new Date(data.nowMs).toISOString().slice(0, 10), days = [];
+  for(let i = 0; i < 4; i++) days.push(new Date(ms(t0 + 'T12:00') + i * 86400e3).toISOString().slice(0, 10));
+  const tr = ([a, b]) => `${hhmm(a)}–${hhmm(b)}`;
+  const rows = days.map(d => {
+    const s = solunarDay(d); if(!s) return '';
+    const lbl = ['Normal', 'Buena', 'Muy buena'][s.strength], cls = ['muted', 'mid', 'good'][s.strength];
+    return `<div class="li" style="grid-template-columns:62px 1fr"><div class="t">${dayLbl(ms(d + 'T12:00'))}<small>${s.phase[1]}</small></div><div class="small">${s.phase[2]} · ${Math.round(s.illum * 100)}% · actividad <b class="${cls}">${lbl}</b>
+      <div>Mayores: <b class="num">${s.major.map(tr).join(' · ') || '–'}</b></div><div class="muted">Menores: <span class="num">${s.minor.map(tr).join(' · ') || '–'}</span></div></div></div>`;
+  }).join('');
+  return `<div class="card"><h2>Solunar</h2><div class="list">${rows}</div><p class="small muted" style="margin:8px 0 0">Períodos mayores: la luna pasa por arriba o por abajo (±1 h). Menores: sale o se pone (±30 min). Cerca de luna nueva o llena hay más actividad. Ya están sumados en las ventanas.</p></div>`;
+}
+
+function spotsCard(){
+  const p = current;
+  let body;
+  if(spots.busy || (!spots.list && !spots.err)) body = '<p class="small muted">Buscando lugares de pesca cerca…</p>';
+  else if(spots.err) body = '<p class="small muted">No pude buscar lugares de pesca ahora. <button class="btn ghost" id="spotsRetry">Reintentar</button></p>';
+  else if(!spots.list.length) body = '<p class="small muted">No encontré lugares de pesca cargados en el mapa en 40 km.</p>';
+  else body = `<div class="list">${spots.list.map((s, i) => `<div class="pl"><button class="sel" data-spot="${i}">${KIND[s.kind][0]} <b>${esc(s.name)}</b> <span class="small muted">${KIND[s.kind][1]} · ${r1(s.dist)} km · ${FISH[s.sys] ? FISH[s.sys].name : ''}</span></button><a class="x" href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}" target="_blank" rel="noopener" aria-label="Ver ${esc(s.name)} en el mapa">🗺️</a></div>`).join('')}</div>
+    <p class="small muted" style="margin:8px 0 0">Tocá un lugar para ver su pronóstico de pesca. Datos de OpenStreetMap: puede faltar alguno o haber lugares donde no se permite pescar.</p>`;
+  return `<div class="card" id="spotsCard"><h2>Dónde pescar cerca de ${esc(p.name)}</h2>${body}</div>`;
+}
+
 function renderPesca(){
   const el = $('#tab-pesca'); const hrs = fishingHours();
   if(!hrs.length){ el.innerHTML = '<div class="card">Sin datos para calcular las ventanas de pesca.</div>'; return; }
   const coastal = coastOn() && data.marine.tide;
-  const col = s => s >= 5 ? 'var(--good)' : s >= 3 ? 'var(--mid)' : s >= 1 ? 'var(--line)' : 'transparent';
+  const col = s => s >= 6 ? 'var(--good)' : s >= 4 ? 'var(--mid)' : s >= 2 ? 'var(--line)' : 'transparent';
   const byDay = {}; hrs.forEach(h => { const k = new Date(h.t).toISOString().slice(0, 10); (byDay[k] = byDay[k] || []).push(h); });
   const wins = []; let cur = null;
-  hrs.forEach(h => { if(h.score >= 3){ if(cur && h.t - cur.end <= 3600e3){ cur.end = h.t; cur.hours.push(h); } else { cur = { start: h.t, end: h.t, hours: [h] }; wins.push(cur); } } else cur = null; });
+  hrs.forEach(h => { if(h.score >= 4){ if(cur && h.t - cur.end <= 3600e3){ cur.end = h.t; cur.hours.push(h); } else { cur = { start: h.t, end: h.t, hours: [h] }; wins.push(cur); } } else cur = null; });
   const winHtml = wins.filter(w => w.hours.length >= 2).map(w => {
-    const best = Math.max(...w.hours.map(x => x.score)), cls = best >= 5 ? '' : 'mid';
+    const best = Math.max(...w.hours.map(x => x.score)), cls = best >= 6 ? '' : 'mid';
     const wsMed = mean(w.hours.map(x => x.s)), dir = vecDir(w.hours.map(x => x.d), w.hours.map(x => x.s));
-    const why = [...new Set(w.hours.flatMap(x => x.why))].filter(x => !['mar roto', 'lluvia'].includes(x)).slice(0, 4).join(', ');
-    return `<div class="win ${cls}"><b>${dayLbl(w.start)} ${hhmm(w.start)}–${hhmm(w.end + 3600e3)}</b> · ${best >= 5 ? 'Muy buena' : 'Buena'}<div class="small muted">${why} · ${dirTxt(dir)} ${r0(wsMed)} km/h</div></div>`;
+    const why = [...new Set(w.hours.flatMap(x => x.why))].filter(x => !['mar roto', 'lluvia', 'presión cambiando rápido', 'mucho viento'].includes(x)).slice(0, 5).join(', ');
+    const st = coastal ? [0, 1, 2].map(k => w.hours.filter(x => x.sea === k).length) : null;
+    return `<div class="win ${cls}"><b>${dayLbl(w.start)} ${hhmm(w.start)}–${hhmm(w.end + 3600e3)}</b> · ${best >= 6 ? 'Muy buena' : 'Buena'}<div class="small muted">${why} · 💨 ${r0(wsMed)} km/h del ${dirTxt(dir)}</div>${st ? seaLine(st) : ''}</div>`;
   }).join('') || '<p class="muted">No aparecen ventanas buenas en los próximos 3 días.</p>';
   const strips = Object.entries(byDay).map(([d, hs]) => {
     const cells = Array(24).fill(null); hs.forEach(h => cells[new Date(h.t).getUTCHours()] = h);
-    return `<div class="small" style="margin-top:8px"><b>${dayLbl(ms(d + 'T12:00'))}</b></div><div class="strip">${cells.map((h, i) => `<div title="${i}h" style="background:${h ? col(h.score) : 'transparent'}"></div>`).join('')}</div><div class="row small muted num" style="justify-content:space-between"><span>0h</span><span>6</span><span>12</span><span>18</span><span>23</span></div>`;
+    return `<div class="small" style="margin-top:8px"><b>${dayLbl(ms(d + 'T12:00'))}</b></div><div class="strip">${cells.map((h, i) => `<div title="${i}h${h ? ': ' + h.why.join(', ') : ''}" style="background:${h ? col(h.score) : 'transparent'}"></div>`).join('')}</div><div class="row small muted num" style="justify-content:space-between"><span>0h</span><span>6</span><span>12</span><span>18</span><span>23</span></div>`;
   }).join('');
+  // qué se pesca: si es mar, la costa; si no, los tipos de agua de los lugares cercanos
+  let species = '';
+  if(coastal) species = speciesCard(current.lat < -40.5 ? 'marSur' : 'marBA');
+  else if(current.sys) species = speciesCard(current.sys, 'Qué se pesca acá');
+  else if(spots.list && spots.list.length){ const ss = [...new Set(spots.list.slice(0, 8).map(s => s.sys))].slice(0, 2); species = ss.map(s => speciesCard(s, 'Qué se pesca en la zona')).join(''); }
   el.innerHTML = `<div class="card"><h2>Mejores ventanas · 3 días</h2>${winHtml}</div>
+  ${coastal ? readSeaCard() : ''}
   <div class="card"><h2>Hora por hora</h2>${strips}
     <div class="legend" style="margin-top:8px"><span><i style="background:var(--good)"></i>Muy buena</span><span><i style="background:var(--mid)"></i>Buena</span><span><i style="background:var(--line)"></i>Regular</span></div>
-    <p class="small muted" style="margin:8px 0 0">${coastal ? 'Suma puntos la creciente (y la primera hora de bajante), el viento que no rompe el mar según la orientación de la playa, que no llueva y el amanecer o el atardecer.' : 'Lugar sin mareas: suma puntos el viento moderado (5–20 km/h), que no llueva y el amanecer o el atardecer.'}</p></div>`;
+    <p class="small muted" style="margin:8px 0 0">${coastal ? 'Suman la creciente (y la primera hora de bajante), el mar planchado o movido, ' : 'Suman el viento moderado (5–20 km/h), '}la presión estable o bajando lento, los períodos solunares, que no llueva y el amanecer o el atardecer.</p></div>
+  ${coastal ? seaDaysCard() : ''}
+  ${solunarCard()}
+  ${species}
+  ${spotsCard()}`;
+  el.querySelectorAll('[data-spot]').forEach(b => b.onclick = () => {
+    const s = spots.list[+b.dataset.spot];
+    closeSheet(); data = {}; showTab('pesca');
+    load({ id: 'tmp', name: s.name, region: KIND[s.kind][1] + ' · cerca de ' + current.name, lat: s.lat, lon: s.lon, tideOffset: 0, sys: s.sys, kind: s.kind, coast: s.kind === 'mar' ? true : undefined });
+  });
+  const rt = $('#spotsRetry'); if(rt) rt.onclick = () => { spots = { key: null }; renderPesca(); };
+  if(!spots.list && !spots.busy && !spots.err || spots.key !== current.lat.toFixed(2) + ',' + current.lon.toFixed(2)){
+    const want = current; findSpots(current).then(() => { if(current === want && activeTab === 'pesca') renderPesca(); else if(current === want) try { renderPesca(); } catch(e){} });
+  }
 }
 
 /* ======================= radar ======================= */
