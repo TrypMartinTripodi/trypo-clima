@@ -690,7 +690,11 @@ $('#search').oninput = () => { clearTimeout(st); const v = $('#search').value.tr
 
 /* ======================= arranque ======================= */
 (async () => {
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if('serviceWorker' in navigator){
+    const had = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if(had && !reloaded){ reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+  }
   const t = store.get('tc.tab', 'ahora'); showTab(t === 'radar' ? 'ahora' : t);
   if(!store.get('tc.v2', false)){ store.set('tc.current', 'gps'); store.set('tc.v2', true); }
   const cur = store.get('tc.current', 'gps');

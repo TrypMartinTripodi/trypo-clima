@@ -1,4 +1,4 @@
-const CACHE = 'trypo-clima-v4';
+const CACHE = 'trypo-clima-v5';
 const SHELL = [
   './',
   './index.html',
@@ -29,7 +29,7 @@ self.addEventListener('fetch', e => {
   if (/open-meteo\.com|rainviewer\.com|bigdatacloud\.net|arcgisonline\.com/.test(url.hostname)) return;
   // App: primero la red (para tener siempre la última versión), si no hay señal, la copia
   e.respondWith(
-    fetch(e.request).then(res => {
+    fetch(e.request, url.origin === location.origin ? { cache: 'no-cache' } : {}).then(res => {
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(e.request, copy));
       return res;
