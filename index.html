@@ -87,6 +87,7 @@ input[type=text],input[type=number],input[type=search]{width:100%;font:inherit;c
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .hidden{display:none!important}
 .dayrow{cursor:pointer}
+.sky{margin-bottom:2px}
 .daydetail{background:var(--surface2);border-radius:10px;padding:4px 10px;margin:0 0 8px}
 .daydetail .li{grid-template-columns:62px 1fr auto;padding:7px 0}
 .tides{display:flex;flex-wrap:wrap;gap:4px 14px}
@@ -221,7 +222,7 @@ const MODELS = [['ecmwf_ifs025','ECMWF'],['gfs_seamless','GFS'],['icon_seamless'
 async function fetchAll(p){
   const L = `latitude=${p.lat}&longitude=${p.lon}&timezone=auto`;
   const urls = {
-    best: `https://api.open-meteo.com/v1/forecast?${L}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day&hourly=temperature_2m,precipitation,precipitation_probability,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day&minutely_15=precipitation&daily=sunrise,sunset,uv_index_max,temperature_2m_max,temperature_2m_min&forecast_days=4`,
+    best: `https://api.open-meteo.com/v1/forecast?${L}&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day&hourly=temperature_2m,precipitation,precipitation_probability,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day&minutely_15=precipitation&daily=sunrise,sunset,uv_index_max,temperature_2m_max,temperature_2m_min&forecast_days=4`,
     multi: `https://api.open-meteo.com/v1/forecast?${L}&hourly=precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m&models=${MODELS.map(m => m[0]).join(',')}&forecast_days=3`,
     ec: `https://ensemble-api.open-meteo.com/v1/ensemble?${L}&hourly=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m&models=ecmwf_ifs025&forecast_days=16`,
     gfs: `https://ensemble-api.open-meteo.com/v1/ensemble?${L}&hourly=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m&models=gfs_seamless&forecast_days=16`,
@@ -419,6 +420,27 @@ function hourlyList(b, nowMs, n){
   return rows.join('');
 }
 
+// Estado del cielo de un bloque de 3 h: nubes y fenómenos del modelo principal, lluvia según el acuerdo entre modelos
+function skyBlock(b){
+  const h = data.raw.best && data.raw.best.hourly, idx = [];
+  if(h) h.time.forEach((ts, i) => { const t = ms(ts); if(t >= b.t && t < b.t + 3 * 3600e3) idx.push(i); });
+  const codes = idx.map(i => h.weather_code[i]).filter(x => x != null);
+  const clouds = h && h.cloud_cover ? idx.map(i => h.cloud_cover[i]).filter(x => x != null) : [];
+  const isDay = idx.length ? h.is_day[idx[Math.floor(idx.length / 2)]] : 1;
+  const maxC = codes.length ? Math.max(...codes) : null, share = b.n ? b.wet / b.n : 0;
+  let code;
+  if(maxC >= 95 && share >= .3) code = maxC;                                   // tormenta
+  else if(share >= .5) code = maxC >= 51 ? maxC : (b.rainMed >= 4 ? 63 : 61);  // la mayoría de los modelos con lluvia
+  else if(codes.some(c => c === 45 || c === 48)) code = 45;                     // niebla
+  else if(clouds.length){ const c = mean(clouds); code = c < 20 ? 0 : c < 45 ? 1 : c < 75 ? 2 : 3; }
+  else code = maxC != null && maxC < 45 ? maxC : 2;
+  const w = wmo(code, isDay);
+  let txt = w.txt;
+  if(share > 0 && share < .5 && code < 45) txt += ', alguna lluvia posible';
+  const wind = b.windMed >= 40 || b.gust >= 70 ? { txt: 'muy ventoso', cls: 'bad' } : b.windMed >= 25 || b.gust >= 50 ? { txt: 'ventoso', cls: 'mid' } : null;
+  return { ico: w.ico, txt, wind };
+}
+
 function render48(){
   const el = $('#tab-48'), B = data.blocks;
   if(!B || !B.length){ el.innerHTML = '<div class="card">No pude bajar los modelos para este lugar.</div>'; return; }
@@ -439,9 +461,10 @@ function render48(){
   g += `<polygon points="${B.map((b, i) => `${L + i * bw + bw / 2},${yW(b.windMax)}`).join(' ')} ${B.map((b, i) => `${L + i * bw + bw / 2},${yW(b.windMin)}`).reverse().join(' ')}" fill="var(--m2)" opacity=".15"/>`;
   g += `<polyline points="${B.map((b, i) => `${L + i * bw + bw / 2},${yW(b.windMed)}`).join(' ')}" fill="none" stroke="var(--m2)" stroke-width="2"/>`;
   const rows = B.map(b => {
+    const sk = skyBlock(b);
     const agree = b.wet === 0 ? '<span class="good">todos secos</span>' : b.wet === b.n ? '<span class="bad">todos con lluvia</span>' : `<span class="mid">${b.wet} de ${b.n} con lluvia</span>`;
     return `<div class="li"><div class="t num">${hhmm(b.t)}<small>${dayLbl(b.t)}</small></div>
-      <div class="small"><b class="num">${r1(b.rainMin)}–${r1(b.rainMax)} mm</b> · ${agree}<br><span class="muted num">${r0(b.temp)}°</span></div>
+      <div class="small"><div class="sky">${sk.ico} <b>${sk.txt}</b>${sk.wind ? ` · <span class="${sk.wind.cls}">${sk.wind.txt}</span>` : ''} <span class="muted num">${r0(b.temp)}°</span></div><span class="num">${r1(b.rainMin)}–${r1(b.rainMax)} mm</span> · ${agree}</div>
       <div class="num small" style="text-align:right">${arrowSvg(b.dir)} <b>${r0(b.windMed)}</b> <span class="muted">${r0(b.windMin)}–${r0(b.windMax)}</span><br><span class="muted">${dirTxt(b.dir)} · ráf ${r0(b.gust)}</span></div></div>`;
   }).join('');
   el.innerHTML = `<div class="card"><h2>Próximas 48 h · ${B[0].n} modelos</h2>

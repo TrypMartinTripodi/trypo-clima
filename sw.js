@@ -1,4 +1,4 @@
-const CACHE = 'trypo-clima-v10';
+const CACHE = 'trypo-clima-v11';
 const SHELL = [
   './',
   './index.html',
