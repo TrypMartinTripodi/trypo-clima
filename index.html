@@ -640,9 +640,16 @@ async function rebuild(){
   data.ens = combineEns(procEns(data.raw.ec, coastOn() ? p.face : null), procEns(data.raw.gfs, coastOn() ? p.face : null));
   renderAll();
 }
-async function load(p){
-  current = p; store.set('tc.current', p.gps ? 'gps' : p.id);
-  $('#placeName').textContent = p.name; setSub('actualizando…'); setStatus('');
+function gpsError(e){
+  const c = e && e.code;
+  if(c === 1) return 'Chrome no tiene permiso de ubicación para Trypo Clima. Tocá el candado o los tres puntos → Configuración del sitio → Ubicación → Permitir.';
+  if(c === 2) return 'El teléfono no pudo ubicarse. Revisá que la ubicación del celular esté activada.';
+  if(c === 3) return 'El GPS tardó demasiado. Probá de nuevo tocando el nombre de arriba → Mi ubicación.';
+  return 'No pude usar el GPS' + (e && e.message ? ' (' + e.message + ')' : '') + '.';
+}
+async function load(p, remember = true){
+  current = p; if(remember) store.set('tc.current', p.gps ? 'gps' : p.id);
+  $('#placeName').textContent = p.name; setSub('actualizando…'); if(remember) setStatus('');
   const cached = store.get('tc.cache.' + (p.gps ? 'gps' : p.id), null);
   if(cached && !data.raw){ data = cached; data.nowMs = nowMsFor(data.raw); renderAll(); }
   try {
@@ -673,7 +680,7 @@ function renderSaved(){
 $('#placeBtn').onclick = openSheet; $('#closeSheet').onclick = closeSheet;
 $('#sheet').onclick = e => { if(e.target.id === 'sheet') closeSheet(); };
 $('#refreshBtn').onclick = () => { if(current){ data = {}; load(current); } };
-$('#useGps').onclick = async () => { closeSheet(); setStatus('Buscando tu ubicación…'); try { data = {}; await load(await gpsPlace()); } catch(e){ setStatus('No pude obtener tu ubicación. Revisá que el GPS y el permiso de ubicación estén activados.', true); } };
+$('#useGps').onclick = async () => { closeSheet(); setStatus('Buscando tu ubicación…'); try { data = {}; await load(await gpsPlace()); } catch(e){ setStatus(gpsError(e), true); } };
 $('#saveCurrent').onclick = () => {
   if(!current) return;
   if(places.some(p => Math.abs(p.lat - current.lat) < .005 && Math.abs(p.lon - current.lon) < .005)){ $('#saveCurrent').textContent = 'Ya está guardado'; return; }
@@ -699,8 +706,12 @@ $('#search').oninput = () => { clearTimeout(st); const v = $('#search').value.tr
   const t = store.get('tc.tab', 'ahora'); showTab(t === 'radar' ? 'ahora' : t);
   if(!store.get('tc.v2', false)){ store.set('tc.current', 'gps'); store.set('tc.v2', true); }
   const cur = store.get('tc.current', 'gps');
-  if(cur === 'gps'){ setStatus('Buscando tu ubicación…'); try { await load(await gpsPlace()); return; } catch(e){ setStatus('No pude usar el GPS: muestro un lugar guardado. Tocá el nombre de arriba para elegir.'); } }
-  load(places.find(p => p.id === cur) || places.find(p => p.id === 'nunez') || places[0]);
+  if(cur === 'gps'){
+    setStatus('Buscando tu ubicación…');
+    try { await load(await gpsPlace()); return; }
+    catch(e){ setStatus(gpsError(e) + ' Mientras tanto muestro un lugar guardado.', true); load(places.find(p => p.id === 'nunez') || places[0], false); return; }
+  }
+  load(places.find(p => p.id === cur) || places[0]);
 })();
 </script>
 </body>
