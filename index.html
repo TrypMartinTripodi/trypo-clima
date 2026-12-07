@@ -763,13 +763,14 @@ async function findSpots(p){
   if(spots.key === key && (spots.list || spots.busy)) return;
   const cache = store.get('tc.spots', {});
   if(cache[key] && Date.now() - cache[key].at < 30 * 86400e3){ spots = { key, list: cache[key].list }; return; }
-  spots = { key, list: null, busy: true };
+  const tok = {}; spots = { key, list: null, busy: true, tok };
   const R = 40000, A = `(around:${R},${p.lat},${p.lon})`;
   const qry = `[out:json][timeout:25];(nwr["leisure"="fishing"]${A};nwr["club"="fishing"]${A};nwr["man_made"~"^(pier|breakwater|groyne)$"]["name"]${A};nwr["natural"="water"]["water"~"^(lake|lagoon|reservoir|oxbow)$"]["name"]${A};nwr["natural"="water"]["name"~"^(Laguna|Lago|Embalse|Dique)",i]${A};way["waterway"~"^(river|canal)$"]["name"]${A};nwr["natural"="beach"]["name"]${A};);out center tags 500;`;
   let j = null;
   for(const ep of ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']){
     try { const r = await getJSON(ep + '?data=' + encodeURIComponent(qry), 30000); if(r && r.elements){ j = r; break; } } catch(e){}
   }
+  if(spots.tok !== tok) return;   // mientras tanto se eligió otro lugar
   if(!j){ spots = { key, list: knownNear(p), err: true }; return; }
   const seen = {}, out = [];
   (j.elements || []).forEach(e => {
@@ -930,6 +931,7 @@ function solunarCard(){
 
 function spotsCard(){
   const p = current;
+  if(spots.key !== p.lat.toFixed(2) + ',' + p.lon.toFixed(2)) return `<div class="card"><h2>Dónde pescar cerca de ${esc(p.name)}</h2><p class="small muted">Buscando lugares de pesca cerca…</p></div>`;
   let body;
   if(spots.busy || (!spots.list && !spots.err)) body = '<p class="small muted">Buscando lugares de pesca cerca…</p>';
   else if(spots.err && !(spots.list && spots.list.length)) body = '<p class="small muted">No pude buscar lugares de pesca ahora. <button class="btn ghost" id="spotsRetry">Reintentar</button></p>';
@@ -962,7 +964,7 @@ function renderPesca(){
   let species = '';
   if(coastal) species = speciesCard(current.lat < -40.5 ? 'marSur' : 'marBA');
   else if(current.sys) species = speciesCard(current.sys, 'Qué se pesca acá');
-  else if(spots.list && spots.list.length){ const ss = [...new Set(spots.list.slice(0, 8).map(s => s.sys))].slice(0, 2); species = ss.map(s => speciesCard(s, 'Qué se pesca en la zona')).join(''); }
+  else if(spots.key === current.lat.toFixed(2) + ',' + current.lon.toFixed(2) && spots.list && spots.list.length){ const ss = [...new Set(spots.list.slice(0, 8).map(s => s.sys))].slice(0, 2); species = ss.map(s => speciesCard(s, 'Qué se pesca en la zona')).join(''); }
   el.innerHTML = `<div class="card"><h2>Mejores ventanas · 3 días</h2>${winHtml}</div>
   ${coastal ? readSeaCard() : ''}
   <div class="card"><h2>Hora por hora</h2>${strips}
