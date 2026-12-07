@@ -728,6 +728,35 @@ function sysFor(kind, name, lat, lon, seaHere){
 const KIND = { mar: ['🏖️', 'Playa / mar'], playa: ['🏖️', 'Playa de río o laguna'], muelle: ['🛶', 'Muelle / escollera'], pesquero: ['🎣', 'Pesquero / club'], laguna: ['💧', 'Laguna'], lago: ['💧', 'Lago'], embalse: ['🏞️', 'Embalse'], rio: ['〰️', 'Río / canal'] };
 function distKm(a, b, c, d){ const R = 6371, x = rad(c - a), y = rad(d - b); const h = Math.sin(x / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(y / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); }
 
+// Lugares conocidos (aprox.), por si el mapa no responde y para que siempre aparezcan los clásicos
+const KNOWN = [
+  ['Club de Pescadores (Costanera Norte)', 'muelle', 'plata', -34.565, -58.403], ['Muelle de Vicente López', 'muelle', 'plata', -34.521, -58.468], ['Puerto de Olivos', 'muelle', 'plata', -34.505, -58.483],
+  ['Costanera de Quilmes', 'muelle', 'plata', -34.709, -58.239], ['Punta Lara', 'muelle', 'plata', -34.817, -57.967], ['Palo Blanco (Berisso)', 'muelle', 'plata', -34.852, -57.845],
+  ['Muelle de Atalaya', 'muelle', 'plata', -35.030, -57.530], ['Punta Indio', 'playa', 'plata', -35.270, -57.240],
+  ['Delta del Paraná (Tigre)', 'rio', 'litoral', -34.420, -58.580], ['Paraná de las Palmas (Escobar)', 'rio', 'litoral', -34.300, -58.700],
+  ['Laguna de Chascomús', 'laguna', 'laguna', -35.595, -57.995], ['Laguna Vitel', 'laguna', 'laguna', -35.530, -58.130], ['Laguna de Lobos', 'laguna', 'laguna', -35.280, -59.120],
+  ['Laguna de Monte', 'laguna', 'laguna', -35.450, -58.800], ['Laguna de Navarro', 'laguna', 'laguna', -35.030, -59.270], ['Laguna de Gómez (Junín)', 'laguna', 'laguna', -34.640, -61.010],
+  ['Laguna Mar Chiquita (Junín)', 'laguna', 'laguna', -34.420, -61.130], ['Laguna El Carpincho (Junín)', 'laguna', 'laguna', -34.550, -61.000], ['Río Salado (Junín)', 'rio', 'rioLlanura', -34.600, -60.900],
+  ['Laguna de Bragado', 'laguna', 'laguna', -35.130, -60.500], ['Río Salado (Gral. Belgrano)', 'rio', 'rioLlanura', -35.770, -58.500], ['Laguna Kakel Huincul (Maipú)', 'laguna', 'laguna', -36.800, -57.700],
+  ['Laguna Cochicó (Guaminí)', 'laguna', 'laguna', -36.980, -62.350], ['Laguna del Monte (Guaminí)', 'laguna', 'laguna', -37.020, -62.450], ['Laguna de los Padres', 'laguna', 'laguna', -37.940, -57.730],
+  ['Laguna La Brava (Balcarce)', 'laguna', 'laguna', -37.870, -57.980], ['Laguna Sauce Grande', 'laguna', 'laguna', -38.950, -61.380],
+  ['Punta Rasa (San Clemente)', 'mar', 'marBA', -36.310, -56.770], ['Muelle de Santa Teresita', 'mar', 'marBA', -36.540, -56.690], ['Muelle de Mar de Ajó', 'mar', 'marBA', -36.720, -56.670],
+  ['Muelle de Pinamar', 'mar', 'marBA', -37.110, -56.850], ['Muelle de Villa Gesell', 'mar', 'marBA', -37.258, -56.967], ['Playas de Mar Azul', 'mar', 'marBA', -37.344, -57.037],
+  ['Desembocadura de Mar Chiquita', 'mar', 'marBA', -37.750, -57.420], ['Muelle de pescadores (Mar del Plata)', 'mar', 'marBA', -38.007, -57.539], ['Escollera Norte (Mar del Plata)', 'mar', 'marBA', -38.035, -57.530],
+  ['Muelle de Miramar', 'mar', 'marBA', -38.270, -57.830], ['Escollera de Quequén (Necochea)', 'mar', 'marBA', -38.580, -58.700], ['Muelle de Claromecó', 'mar', 'marBA', -38.860, -60.070], ['Monte Hermoso', 'mar', 'marBA', -38.990, -61.280],
+  ['Las Grutas', 'mar', 'marSur', -40.810, -65.090], ['Muelle de Puerto Madryn', 'mar', 'marSur', -42.770, -65.030],
+  ['Paraná en Rosario', 'rio', 'litoral', -32.950, -60.630], ['Paraná en Victoria', 'rio', 'litoral', -32.620, -60.150], ['Paraná en Paraná (ER)', 'rio', 'litoral', -31.730, -60.530], ['Paraná en La Paz', 'rio', 'litoral', -30.740, -59.650],
+  ['Paraná en Esquina', 'rio', 'litoral', -30.020, -59.530], ['Paraná en Goya', 'rio', 'litoral', -29.140, -59.260], ['Paso de la Patria', 'rio', 'litoral', -27.320, -58.570], ['Itatí', 'rio', 'litoral', -27.270, -58.240],
+  ['Río Uruguay en Colón', 'rio', 'litoral', -32.220, -58.140], ['Río Uruguay en Concordia', 'rio', 'litoral', -31.390, -58.020],
+  ['Embalse Río Tercero', 'embalse', 'embalse', -32.200, -64.450], ['Dique Los Molinos', 'embalse', 'embalse', -31.840, -64.530], ['Dique San Roque', 'embalse', 'embalse', -31.380, -64.470],
+  ['Lago Nahuel Huapi', 'lago', 'patagonia', -41.130, -71.300], ['Río Limay', 'rio', 'patagonia', -40.950, -71.050], ['Río Chimehuín', 'rio', 'patagonia', -39.930, -71.070], ['Lago Traful', 'lago', 'patagonia', -40.650, -71.400],
+  ['Lago Lácar', 'lago', 'patagonia', -40.160, -71.400], ['Lago Futalaufquen', 'lago', 'patagonia', -42.850, -71.650], ['Río Grande (Tierra del Fuego)', 'rio', 'patagonia', -53.790, -67.700],
+].map(([name, kind, sys, lat, lon]) => ({ name, kind, sys, lat, lon, known: true }));
+function knownNear(p){
+  const k = KNOWN.map(s => ({ ...s, dist: distKm(p.lat, p.lon, s.lat, s.lon) })).sort((a, b) => a.dist - b.dist);
+  const near = k.filter(s => s.dist <= 60);
+  return near.length >= 3 ? near : k.slice(0, 5);
+}
 let spots = { key: null, list: null, busy: false, err: null };
 async function findSpots(p){
   const key = p.lat.toFixed(2) + ',' + p.lon.toFixed(2);
@@ -738,10 +767,10 @@ async function findSpots(p){
   const R = 40000, A = `(around:${R},${p.lat},${p.lon})`;
   const qry = `[out:json][timeout:25];(nwr["leisure"="fishing"]${A};nwr["club"="fishing"]${A};nwr["man_made"~"^(pier|breakwater|groyne)$"]["name"]${A};nwr["natural"="water"]["water"~"^(lake|lagoon|reservoir|oxbow)$"]["name"]${A};nwr["natural"="water"]["name"~"^(Laguna|Lago|Embalse|Dique)",i]${A};way["waterway"~"^(river|canal)$"]["name"]${A};nwr["natural"="beach"]["name"]${A};);out center tags 500;`;
   let j = null;
-  for(const ep of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']){
-    try { j = await getJSON(ep + '?data=' + encodeURIComponent(qry), 30000); break; } catch(e){}
+  for(const ep of ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']){
+    try { const r = await getJSON(ep + '?data=' + encodeURIComponent(qry), 30000); if(r && r.elements){ j = r; break; } } catch(e){}
   }
-  if(!j){ spots = { key, list: null, err: true }; return; }
+  if(!j){ spots = { key, list: knownNear(p), err: true }; return; }
   const seen = {}, out = [];
   (j.elements || []).forEach(e => {
     const t = e.tags || {}, lat = e.lat ?? (e.center && e.center.lat), lon = e.lon ?? (e.center && e.center.lon);
@@ -762,9 +791,11 @@ async function findSpots(p){
   });
   const prio = { pesquero: 0, muelle: 1, mar: 2, playa: 3, laguna: 2, embalse: 2, lago: 3, rio: 3 };
   out.sort((a, b) => (prio[a.kind] - prio[b.kind]) * 8 + (a.dist - b.dist) / 5);
-  const list = out.slice(0, 20).sort((a, b) => a.dist - b.dist);
   const seaHere = coastOn();
-  list.forEach(s => { if(s.kind === 'muelle' && seaHere) s.kind = 'mar'; if(s.kind === 'mar' && !seaHere) s.kind = 'playa'; s.sys = sysFor(s.kind, s.name, s.lat, s.lon, seaHere); });
+  const known = knownNear(p).filter(s => s.dist <= 60);
+  const osm = out.filter(s => !known.some(k => distKm(k.lat, k.lon, s.lat, s.lon) < 2));
+  const list = [...known, ...osm.slice(0, 20 - known.length)].sort((a, b) => a.dist - b.dist);
+  list.forEach(s => { if(s.known) return; if(s.kind === 'muelle' && seaHere) s.kind = 'mar'; if(s.kind === 'mar' && !seaHere) s.kind = 'playa'; s.sys = sysFor(s.kind, s.name, s.lat, s.lon, seaHere); });
   cache[key] = { at: Date.now(), list }; const ks = Object.keys(cache); if(ks.length > 12) delete cache[ks[0]];
   store.set('tc.spots', cache);
   spots = { key, list };
@@ -901,10 +932,10 @@ function spotsCard(){
   const p = current;
   let body;
   if(spots.busy || (!spots.list && !spots.err)) body = '<p class="small muted">Buscando lugares de pesca cerca…</p>';
-  else if(spots.err) body = '<p class="small muted">No pude buscar lugares de pesca ahora. <button class="btn ghost" id="spotsRetry">Reintentar</button></p>';
+  else if(spots.err && !(spots.list && spots.list.length)) body = '<p class="small muted">No pude buscar lugares de pesca ahora. <button class="btn ghost" id="spotsRetry">Reintentar</button></p>';
   else if(!spots.list.length) body = '<p class="small muted">No encontré lugares de pesca cargados en el mapa en 40 km.</p>';
-  else body = `<div class="list">${spots.list.map((s, i) => `<div class="pl"><button class="sel" data-spot="${i}">${KIND[s.kind][0]} <b>${esc(s.name)}</b> <span class="small muted">${KIND[s.kind][1]} · ${r1(s.dist)} km · ${FISH[s.sys] ? FISH[s.sys].name : ''}</span></button><a class="x" href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}" target="_blank" rel="noopener" aria-label="Ver ${esc(s.name)} en el mapa">🗺️</a></div>`).join('')}</div>
-    <p class="small muted" style="margin:8px 0 0">Tocá un lugar para ver su pronóstico de pesca. Datos de OpenStreetMap: puede faltar alguno o haber lugares donde no se permite pescar.</p>`;
+  else body = `<div class="list">${spots.list.map((s, i) => `<div class="pl"><button class="sel" data-spot="${i}">${KIND[s.kind][0]} <b>${esc(s.name)}</b> <span class="small muted">${KIND[s.kind][1]} · ${s.dist < 1 ? 'acá' : r1(s.dist) + ' km'} · ${FISH[s.sys] ? FISH[s.sys].name : ''}</span></button><a class="x" href="https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}" target="_blank" rel="noopener" aria-label="Ver ${esc(s.name)} en el mapa">🗺️</a></div>`).join('')}</div>
+    <p class="small muted" style="margin:8px 0 0">Tocá un lugar para ver su pronóstico de pesca. ${spots.err ? 'El mapa de OpenStreetMap no respondió: muestro los lugares conocidos de la zona. <button class="btn ghost" id="spotsRetry" style="margin-top:6px">Buscar en el mapa de nuevo</button>' : 'Lugares conocidos más los de OpenStreetMap: puede faltar alguno o haber lugares donde no se permite pescar.'}</p>`;
   return `<div class="card" id="spotsCard"><h2>Dónde pescar cerca de ${esc(p.name)}</h2>${body}</div>`;
 }
 
